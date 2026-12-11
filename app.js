@@ -190,6 +190,7 @@
       precio: parsePrice(raw.precio), imagen: safeImageUrl(raw.imagen || PRODUCT_IMAGES[String(raw.id || "").trim()]), disponible: parseBoolean(raw.disponible, true),
       etiqueta: String(raw.etiqueta || "").trim(), destacado: parseBoolean(raw.destacado, false),
       orden: Number.parseFloat(String(raw.orden || "9999").replace(",", ".")) || 9999,
+      nuevo: parseBoolean(raw.nuevo, false), orden_nuevo: Number.parseFloat(String(raw.orden_nuevo || "9999").replace(",", ".")) || 9999,
       agotado_modo: normalize(raw.agotado_modo || "mostrar")
     };
   }
@@ -258,23 +259,39 @@
     section.hidden = false;
   }
 
+  function menuCategories(products) {
+    const preferred = ["RES", "CERDO Y POLLO", "HAMBURGUESAS", "PICADAS"];
+    const present = [...new Set(products.map((product) => product.categoria))];
+    return [...preferred.filter((category) => present.includes(category)), ...present.filter((category) => !preferred.includes(category))];
+  }
+
   function renderFilters() {
-    const categories = ["Todos", ...new Set(visibleProducts().filter((p) => normalize(p.id) !== "especial-semana").map((p) => p.categoria))];
+    const products = visibleProducts().filter((product) => normalize(product.id) !== "especial-semana");
+    const categories = ["Todos", ...(products.some((product) => product.nuevo) ? ["NUEVO"] : []), ...menuCategories(products)];
     $("#categoryFilters").innerHTML = categories.map((category) => `<button class="category-button" type="button" data-category="${escapeHtml(category)}" aria-pressed="${state.category === category}">${escapeHtml(category)}</button>`).join("");
   }
 
+  function categorySection(category, products) {
+    return `<section class="category-section" aria-labelledby="cat-${slugify(category)}"><h3 class="category-title" id="cat-${slugify(category)}">${escapeHtml(category)}</h3><div class="product-grid">${products.map(productCard).join("")}</div></section>`;
+  }
+
   function renderProducts() {
-    const query = state.query;
-    const products = visibleProducts().filter((p) => normalize(p.id) !== "especial-semana").filter((p) => (state.category === "Todos" || p.categoria === state.category) && (!query || normalize(`${p.nombre} ${p.descripcion} ${p.categoria} ${p.etiqueta}`).includes(query)));
-    const featured = products.filter((p) => p.destacado && p.disponible);
-    const featuredSection = $("#featuredSection"); featuredSection.hidden = featured.length === 0 || state.category !== "Todos" || Boolean(query);
-    $("#featuredGrid").innerHTML = featured.slice(0, 6).map(productCard).join("");
-    const grouped = products.reduce((acc, product) => { (acc[product.categoria] ||= []).push(product); return acc; }, {});
-    $("#menuSections").innerHTML = Object.entries(grouped).map(([category, items]) => `<section class="category-section" aria-labelledby="cat-${slugify(category)}"><h3 class="category-title" id="cat-${slugify(category)}">${escapeHtml(category)}</h3><div class="product-grid">${items.map(productCard).join("")}</div></section>`).join("");
-    const newCategory = $("#menuSections #cat-nuevo")?.closest(".category-section");
-    $("#newSection").replaceChildren(...(newCategory ? [newCategory] : []));
-    $("#newSection").hidden = !newCategory;
-    $("#emptyState").hidden = products.length > 0;
+    const products = visibleProducts()
+      .filter((product) => normalize(product.id) !== "especial-semana")
+      .filter((product) => !state.query || normalize(`${product.nombre} ${product.descripcion} ${product.categoria} ${product.etiqueta}`).includes(state.query));
+    const newProducts = (state.category === "Todos" || state.category === "NUEVO")
+      ? products.filter((product) => product.nuevo).sort((a, b) => a.orden_nuevo - b.orden_nuevo)
+      : [];
+    const regularProducts = state.category === "NUEVO"
+      ? []
+      : products.filter((product) => state.category === "Todos" || product.categoria === state.category);
+    $("#newSection").innerHTML = newProducts.length ? categorySection("NUEVO", newProducts) : "";
+    $("#newSection").hidden = newProducts.length === 0;
+    $("#featuredSection").hidden = true;
+    $("#featuredGrid").innerHTML = "";
+    $("#menuSections").innerHTML = menuCategories(regularProducts)
+      .map((category) => categorySection(category, regularProducts.filter((product) => product.categoria === category))).join("");
+    $("#emptyState").hidden = newProducts.length > 0 || regularProducts.length > 0;
     attachImageFallbacks();
   }
 
@@ -287,6 +304,7 @@
 
   function categoryIcon(category) {
     const value = normalize(category);
+    if (value.includes("hamburguesa")) return "🍔";
     if (value.includes("cerveza") || value.includes("vino")) return "🍺";
     if (value.includes("jugo") || value.includes("agua") || value.includes("gaseosa")) return "🧃";
     if (value.includes("soda")) return "🥤";

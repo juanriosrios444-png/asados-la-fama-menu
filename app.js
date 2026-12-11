@@ -229,8 +229,12 @@
   function renderWeeklySpecial() {
     const product = visibleProducts().find((p) => normalize(p.id) === "especial-semana");
     const section = $("#weeklySection");
-    if (!product) { section.hidden = true; return; }
     const daily = $("#dailyMessage");
+    if (!product) {
+      section.hidden = true;
+      if (daily && /plato especial|champi/.test(normalize(daily.textContent))) daily.hidden = true;
+      return;
+    }
     if (daily && normalize(daily.textContent).includes("plato especial")) daily.textContent = daily.textContent.replace(/\$\s?[\d.]+/, formatPrice(product.precio));
     const media = $("#weeklyMedia");
     const image = $("#weeklyImage");
